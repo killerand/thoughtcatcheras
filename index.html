@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ThoughtCatcher — Catch ideas as you scroll</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cream: #faf7f2;
+    --ink: #1a1208;
+    --muted: #9b8e7e;
+    --accent: #c8773a;
+    --accent-soft: #f0dfc8;
+    --glass: rgba(255,255,255,0.6);
+    --shadow: 0 4px 30px rgba(26,18,8,0.08);
+    --border: rgba(26,18,8,0.08);
+    --tag-colors: #e8c9a0, #c8e0d4, #d4c8e0, #e0d4c8, #c8d4e0;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--cream);
+    color: var(--ink);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── STICKY QUICK-CAPTURE BAR ── */
+  #capture-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    z-index: 100;
+    padding: 12px 16px 20px;
+    background: linear-gradient(to top, var(--cream) 80%, transparent);
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    transition: transform 0.3s ease;
+  }
+
+  #capture-bar.hidden { transform: translateY(110%); }
+
+  #quick-input {
+    flex: 1;
+    min-height: 44px;
+    max-height: 120px;
+    padding: 12px 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 22px;
+    background: white;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    color: var(--ink);
+    resize: none;
+    outline: none;
+    box-shadow: var(--shadow);
+    transition: border-color 0.2s, box-shadow 0.2s;
+    line-height: 1.4;
+  }
+  #quick-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
+  }
+  #quick-input::placeholder { color: var(--muted); }
+
+  #add-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: white;
+    font-size: 22px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 16px rgba(200,119,58,0.35);
+    transition: transform 0.15s, box-shadow 0.15s;
+    flex-shrink: 0;
+  }
+  #add-btn:hover { transform: scale(1.08); box-shadow: 0 6px 20px rgba(200,119,58,0.45); }
+  #add-btn:active { transform: scale(0.95); }
+
+  /* ── HEADER ── */
+  header {
+    padding: 48px 20px 16px;
+    text-align: center;
+  }
+  header h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: var(--ink);
+  }
+  header h1 span { color: var(--accent); font-style: italic; }
+  header p {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 300;
+  }
+
+  /* ── FILTER TABS ── */
+  #filters {
+    display: flex;
+    gap: 8px;
+    padding: 0 16px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #filters::-webkit-scrollbar { display: none; }
+
+  .filter-btn {
+    padding: 6px 16px;
+    border-radius: 20px;
+    border: 1.5px solid var(--border);
+    background: white;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .filter-btn.active {
+    background: var(--ink);
+    color: var(--cream);
+    border-color: var(--ink);
+  }
+
+  /* ── STATS BAR ── */
+  #stats {
+    display: flex;
+    gap: 0;
+    margin: 0 16px 16px;
+    border-radius: 16px;
+    background: white;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .stat {
+    flex: 1;
+    padding: 14px 8px;
+    text-align: center;
+    border-right: 1px solid var(--border);
+  }
+  .stat:last-child { border-right: none; }
+  .stat-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* ── NOTES GRID ── */
+  #notes-container {
+    padding: 0 16px 120px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .note-card {
+    background: white;
+    border-radius: 18px;
+    padding: 18px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    animation: slideUp 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .note-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 4px; height: 100%;
+    background: var(--accent);
+    opacity: 0.6;
+    border-radius: 4px 0 0 4px;
+  }
+  .note-card.type-idea::before { background: #7b8ec8; }
+  .note-card.type-learned::before { background: #5aab7e; }
+  .note-card.type-thought::before { background: #c8773a; }
+  .note-card.type-quote::before { background: #c85a5a; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .note-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 10px;
+  }
+
+  .note-type-badge {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .type-idea .note-type-badge { background: #e4e8f5; color: #7b8ec8; }
+  .type-learned .note-type-badge { background: #d4f0e4; color: #3a8a5e; }
+  .type-thought .note-type-badge { background: var(--accent-soft); color: var(--accent); }
+  .type-quote .note-type-badge { background: #f5d4d4; color: #c85a5a; }
+
+  .note-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .note-actions button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    color: var(--muted);
+    font-size: 16px;
+    border-radius: 8px;
+    transition: color 0.2s, background 0.2s;
+  }
+  .note-actions button:hover { color: var(--ink); background: var(--accent-soft); }
+  .del-btn:hover { color: #c85a5a !important; background: #f5d4d4 !important; }
+
+  .note-text {
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink);
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  .note-text[contenteditable="true"] {
+    outline: none;
+    border-bottom: 1.5px dashed var(--accent);
+    padding-bottom: 4px;
+  }
+
+  .note-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .note-date {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .note-fav {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 18px;
+    padding: 0;
+    line-height: 1;
+    transition: transform 0.2s;
+  }
+  .note-fav:hover { transform: scale(1.2); }
+
+  /* ── TYPE PICKER ── */
+  #type-picker {
+    display: flex;
+    gap: 8px;
+    padding: 0 16px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #type-picker::-webkit-scrollbar { display: none; }
+
+  .type-chip {
+    padding: 5px 14px;
+    border-radius: 16px;
+    border: 1.5px solid var(--border);
+    background: white;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .type-chip.selected {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: white;
+  }
+
+  /* ── EMPTY STATE ── */
+  #empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--muted);
+    display: none;
+  }
+  #empty-state.visible { display: block; }
+  #empty-state .big-emoji { font-size: 48px; margin-bottom: 12px; }
+  #empty-state p { font-size: 14px; line-height: 1.6; }
+
+  /* ── SEARCH ── */
+  #search-wrap {
+    padding: 0 16px 12px;
+    position: relative;
+  }
+  #search-input {
+    width: 100%;
+    padding: 11px 16px 11px 40px;
+    border-radius: 14px;
+    border: 1.5px solid var(--border);
+    background: white;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  #search-input:focus { border-color: var(--accent); }
+  #search-icon {
+    position: absolute;
+    left: 28px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 16px;
+    pointer-events: none;
+  }
+
+  /* ── TOAST ── */
+  #toast {
+    position: fixed;
+    top: 20px; left: 50%;
+    transform: translateX(-50%) translateY(-80px);
+    background: var(--ink);
+    color: var(--cream);
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-size: 13px;
+    z-index: 200;
+    transition: transform 0.3s ease;
+    white-space: nowrap;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* ── SHOW/HIDE CAPTURE ON SCROLL ── */
+  .scroll-hint {
+    text-align: center;
+    padding: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Thought<span>Catcher</span></h1>
+  <p>capture ideas, lessons & quotes as you go ✦</p>
+</header>
+
+<!-- Stats -->
+<div id="stats">
+  <div class="stat"><div class="stat-num" id="stat-total">0</div><div class="stat-label">notes</div></div>
+  <div class="stat"><div class="stat-num" id="stat-ideas">0</div><div class="stat-label">ideas</div></div>
+  <div class="stat"><div class="stat-num" id="stat-learned">0</div><div class="stat-label">learned</div></div>
+  <div class="stat"><div class="stat-num" id="stat-fav">0</div><div class="stat-label">saved</div></div>
+</div>
+
+<!-- Search -->
+<div id="search-wrap">
+  <span id="search-icon">🔍</span>
+  <input id="search-input" type="text" placeholder="Search your thoughts...">
+</div>
+
+<!-- Filter Tabs -->
+<div id="filters">
+  <button class="filter-btn active" data-filter="all">All</button>
+  <button class="filter-btn" data-filter="thought">💭 Thoughts</button>
+  <button class="filter-btn" data-filter="idea">💡 Ideas</button>
+  <button class="filter-btn" data-filter="learned">📖 Learned</button>
+  <button class="filter-btn" data-filter="quote">✨ Quotes</button>
+  <button class="filter-btn" data-filter="fav">⭐ Favourites</button>
+</div>
+
+<!-- Notes -->
+<div id="notes-container"></div>
+
+<!-- Empty state -->
+<div id="empty-state">
+  <div class="big-emoji">🌱</div>
+  <p>Your mind is a garden.<br>Start planting thoughts below.</p>
+</div>
+
+<div class="scroll-hint">↑ scroll up to see all notes</div>
+
+<!-- Type picker -->
+<div id="type-picker">
+  <div class="type-chip selected" data-type="thought">💭 Thought</div>
+  <div class="type-chip" data-type="idea">💡 Idea</div>
+  <div class="type-chip" data-type="learned">📖 Learned</div>
+  <div class="type-chip" data-type="quote">✨ Quote</div>
+</div>
+
+<!-- Capture bar -->
+<div id="capture-bar">
+  <textarea id="quick-input" placeholder="What's on your mind?" rows="1"></textarea>
+  <button id="add-btn" title="Add note">+</button>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+  // ── STATE ──
+  let notes = JSON.parse(localStorage.getItem('tc_notes') || '[]');
+  let currentType = 'thought';
+  let currentFilter = 'all';
+  let searchQuery = '';
+  let lastScrollY = 0;
+
+  // ── RENDER ──
+  function render() {
+    const container = document.getElementById('notes-container');
+    const empty = document.getElementById('empty-state');
+
+    let filtered = notes.filter(n => {
+      const matchFilter =
+        currentFilter === 'all' ? true :
+        currentFilter === 'fav' ? n.fav :
+        n.type === currentFilter;
+      const matchSearch = searchQuery === '' ||
+        n.text.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchFilter && matchSearch;
+    });
+
+    // Show newest first
+    filtered = [...filtered].reverse();
+
+    container.innerHTML = '';
+
+    if (filtered.length === 0) {
+      empty.classList.add('visible');
+    } else {
+      empty.classList.remove('visible');
+    }
+
+    filtered.forEach(note => {
+      const card = document.createElement('div');
+      card.className = `note-card type-${note.type}`;
+      card.dataset.id = note.id;
+
+      const typeLabels = { thought: '💭 Thought', idea: '💡 Idea', learned: '📖 Learned', quote: '✨ Quote' };
+
+      card.innerHTML = `
+        <div class="note-header">
+          <span class="note-type-badge">${typeLabels[note.type] || note.type}</span>
+          <div class="note-actions">
+            <button class="edit-btn" title="Edit">✏️</button>
+            <button class="copy-btn" title="Copy">📋</button>
+            <button class="del-btn" title="Delete">🗑️</button>
+          </div>
+        </div>
+        <div class="note-text">${escHtml(note.text)}</div>
+        <div class="note-footer">
+          <span class="note-date">${formatDate(note.date)}</span>
+          <button class="note-fav" title="Favourite">${note.fav ? '⭐' : '☆'}</button>
+        </div>
+      `;
+
+      // Events
+      card.querySelector('.del-btn').addEventListener('click', () => deleteNote(note.id));
+      card.querySelector('.copy-btn').addEventListener('click', () => copyNote(note.text));
+      card.querySelector('.note-fav').addEventListener('click', () => toggleFav(note.id));
+      card.querySelector('.edit-btn').addEventListener('click', () => startEdit(note.id, card));
+
+      container.appendChild(card);
+    });
+
+    updateStats();
+  }
+
+  function escHtml(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+  }
+
+  // ── ADD NOTE ──
+  function addNote() {
+    const input = document.getElementById('quick-input');
+    const text = input.value.trim();
+    if (!text) return;
+
+    const note = {
+      id: Date.now().toString(),
+      text,
+      type: currentType,
+      date: new Date().toISOString(),
+      fav: false
+    };
+
+    notes.push(note);
+    save();
+    render();
+    input.value = '';
+    input.style.height = 'auto';
+    showToast('✦ Thought captured!');
+  }
+
+  // ── DELETE ──
+  function deleteNote(id) {
+    notes = notes.filter(n => n.id !== id);
+    save();
+    render();
+    showToast('Deleted.');
+  }
+
+  // ── COPY ──
+  function copyNote(text) {
+    navigator.clipboard.writeText(text).then(() => showToast('📋 Copied!'));
+  }
+
+  // ── FAVOURITE ──
+  function toggleFav(id) {
+    const note = notes.find(n => n.id === id);
+    if (note) { note.fav = !note.fav; save(); render(); }
+  }
+
+  // ── EDIT ──
+  function startEdit(id, card) {
+    const textEl = card.querySelector('.note-text');
+    textEl.contentEditable = 'true';
+    textEl.focus();
+    const range = document.createRange();
+    range.selectNodeContents(textEl);
+    range.collapse(false);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+
+    function finishEdit() {
+      textEl.contentEditable = 'false';
+      const note = notes.find(n => n.id === id);
+      if (note) {
+        note.text = textEl.innerText.trim();
+        save();
+      }
+      showToast('✦ Saved!');
+    }
+    textEl.addEventListener('blur', finishEdit, { once: true });
+    textEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); textEl.blur(); }
+    }, { once: true });
+  }
+
+  // ── STATS ──
+  function updateStats() {
+    document.getElementById('stat-total').textContent = notes.length;
+    document.getElementById('stat-ideas').textContent = notes.filter(n => n.type === 'idea').length;
+    document.getElementById('stat-learned').textContent = notes.filter(n => n.type === 'learned').length;
+    document.getElementById('stat-fav').textContent = notes.filter(n => n.fav).length;
+  }
+
+  // ── SAVE ──
+  function save() {
+    localStorage.setItem('tc_notes', JSON.stringify(notes));
+  }
+
+  // ── TOAST ──
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  // ── TYPE CHIPS ──
+  document.querySelectorAll('.type-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.type-chip').forEach(c => c.classList.remove('selected'));
+      chip.classList.add('selected');
+      currentType = chip.dataset.type;
+    });
+  });
+
+  // ── FILTER TABS ──
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilter = btn.dataset.filter;
+      render();
+    });
+  });
+
+  // ── SEARCH ──
+  document.getElementById('search-input').addEventListener('input', e => {
+    searchQuery = e.target.value;
+    render();
+  });
+
+  // ── ADD BUTTON ──
+  document.getElementById('add-btn').addEventListener('click', addNote);
+  document.getElementById('quick-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNote(); }
+  });
+
+  // ── AUTO RESIZE TEXTAREA ──
+  document.getElementById('quick-input').addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+  });
+
+  // ── HIDE CAPTURE BAR ON SCROLL UP (SHOW ON SCROLL DOWN / STOP) ──
+  let scrollTimer;
+  window.addEventListener('scroll', () => {
+    const bar = document.getElementById('capture-bar');
+    const currentY = window.scrollY;
+
+    if (currentY < lastScrollY - 5) {
+      // Scrolling up fast — hide bar temporarily
+      bar.classList.add('hidden');
+    } else {
+      bar.classList.remove('hidden');
+    }
+    lastScrollY = currentY;
+
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      bar.classList.remove('hidden');
+    }, 800);
+  }, { passive: true });
+
+  // ── SEED EXAMPLE NOTES if first visit ──
+  if (notes.length === 0) {
+    notes = [
+      { id: '1', text: 'Ideas are like seeds — they need action to grow. Write it down first, worry about "how" later.', type: 'thought', date: new Date().toISOString(), fav: true },
+      { id: '2', text: 'Learned: localStorage keeps data even after closing the browser. Perfect for simple apps!', type: 'learned', date: new Date().toISOString(), fav: false },
+      { id: '3', text: 'Content idea → "A day in my life as a Muslim girl in Japan" — film a full 24hrs, honest and aesthetic', type: 'idea', date: new Date().toISOString(), fav: false },
+    ];
+    save();
+  }
+
+  render();
+</script>
+</body>
+</html>
